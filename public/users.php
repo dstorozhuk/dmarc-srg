@@ -57,12 +57,16 @@ use Liuch\DmarcSrg\Users\UserList;
 use Liuch\DmarcSrg\Domains\DomainList;
 use Liuch\DmarcSrg\Exception\SoftException;
 use Liuch\DmarcSrg\Exception\RuntimeException;
+use Liuch\DmarcSrg\Exception\ForbiddenException;
 
 require realpath(__DIR__ . '/..') . '/init.php';
 
 if (Core::isJson()) {
     try {
         $core = Core::instance();
+        if (!$core->config('users/user_management', false)) {
+            throw new ForbiddenException('Forbidden');
+        }
 
         if (Core::requestMethod() == 'GET') {
             if (!isset($_GET['user'])) {
@@ -177,7 +181,7 @@ if (Core::isJson()) {
                     case 'delete':
                         $check_level();
                         $user->delete();
-                        unset($user);
+                        $user = null;
                         break;
                     default:
                         throw new SoftException(
@@ -186,7 +190,7 @@ if (Core::isJson()) {
                 }
 
                 $domains = $data['domains'] ?? null;
-                if (is_array($domains)) {
+                if ($user && is_array($domains)) {
                     $domains = array_values(array_unique(array_filter($domains, function ($val) {
                         return is_string($val);
                     })));
@@ -211,8 +215,10 @@ if (Core::isJson()) {
         return;
     }
 } elseif (Core::requestMethod() == 'GET') {
-    Core::instance()->sendHtml();
-    return;
+    if ($core->config('users/user_management', false)) {
+        Core::instance()->sendHtml();
+        return;
+    }
 }
 
 Core::sendBad();

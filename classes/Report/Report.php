@@ -47,9 +47,9 @@ class Report
         $this->db   = $db ?? Core::instance()->database();
     }
 
-    public static function fromXmlFile($fd)
+    public static function fromXmlFile($fd, int $maxSize = PHP_INT_MAX)
     {
-        $data = ReportData::fromXmlFile($fd);
+        $data = ReportData::fromXmlFile($fd, false, $maxSize);
         if (!$data->isValid()) {
             throw new SoftException('Incorrect or incomplete report data');
         }
@@ -86,6 +86,11 @@ class Report
     public function __get(string $name)
     {
         return $this->data->$name;
+    }
+
+    public function __isset(string $name): bool
+    {
+        return isset($this->data->$name);
     }
 
     public function toArray(): array

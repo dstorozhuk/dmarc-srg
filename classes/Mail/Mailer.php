@@ -60,7 +60,8 @@ abstract class Mailer
      */
     public static function get(array $params)
     {
-        switch ($params['library'] ?? 'internal') {
+        $library = $params['library'] ?? 'internal';
+        switch ($library) {
             case 'internal':
                 return new MailerInternal($params);
             case 'phpmailer':
@@ -105,7 +106,7 @@ abstract class Mailer
     /**
      * Sets the subject of the message
      *
-     * @param string the subject of the message
+     * @param string $subject The subject of the message
      *
      * @return $this
      */
