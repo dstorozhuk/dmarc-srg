@@ -59,7 +59,7 @@ class Host
     public function __construct(string $ip, $db = null)
     {
         $this->db = $db ?? Core::instance()->database();
-        if (gettype($ip) != 'string' || empty($ip)) {
+        if (empty($ip)) {
             throw new LogicException('Incorrect host data');
         }
         if (!filter_var(
@@ -90,7 +90,7 @@ class Host
                     $res[] = [ $fld, $this->rdnsName() ];
                     break;
                 case 'main.rip':
-                    $res[] = [ $fld, $this->checkReverseIp() ];
+                    $res[] = [ $fld, $this->checkReverseIP() ];
                     break;
                 default:
                     if (!$sts && substr($fld, 0, 6) === 'stats.') {

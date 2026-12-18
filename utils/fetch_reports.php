@@ -2,7 +2,7 @@
 
 /**
  * dmarc-srg - A php parser, viewer and summary report generator for incoming DMARC reports.
- * Copyright (C) 2020-2024 Aleksey Andreev (liuch)
+ * Copyright (C) 2020-2026 Aleksey Andreev (liuch)
  *
  * Available at:
  * https://github.com/liuch/dmarc-srg
@@ -29,7 +29,7 @@
  *
  * Some examples:
  * $ utils/fetch_reports
- * will fetch reports from both the mailboxes and the local server directories.
+ * will fetch reports from the mailboxes, local server directories and remove file systems.
  *
  * $ utils/fetch_reports source=email
  * will only fetch reports from the mailboxes.
@@ -131,10 +131,10 @@ if (!$source || $source === 'email') {
     if ($mb_cnt > 0) {
         $errors  = [ 'messages' => [], 'debug_info' => null ];
         try {
-            $core->checkDependencies('imap,xml,zip');
-            for ($mb_num = 1; $mb_num <= $mb_cnt; ++$mb_num) {
+            $core->checkDependencies('imap-engine|imap,xml,zip');
+            foreach ($mb_list as $mbox) {
                 try {
-                    $sou_list[] = new MailboxSource($mb_list->mailbox($mb_num));
+                    $sou_list[] = new MailboxSource($mbox);
                 } catch (RuntimeException $e) {
                     $addError($e, $errors);
                 }
@@ -207,7 +207,7 @@ try {
                 }
                 if ($source->type() === Source::SOURCE_MAILBOX) {
                     $cont = $source->container();
-                    $pr['mailbox'] = $cont->mailbox() . ' (' . $cont->name() . ')';
+                    $pr['mailbox'] = $cont->folder() . ' (' . $cont->name() . ')';
                 }
                 if (isset($res['debug_info']['content'])) {
                     $pr['debug_info'] = $res['debug_info']['content'];

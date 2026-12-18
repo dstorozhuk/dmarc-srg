@@ -120,7 +120,8 @@ class Common
     }
 
     /**
-     * Returns the percentage with the original number. If $per is 0 then '0' is returned.
+     * Returns the percentage with the original number.
+     * Returns '0' if $per is 0, '-' if $cent is 0.
      *
      * @param int  $per      Value
      * @param int  $cent     Divisor for percentage calculation
@@ -130,6 +131,9 @@ class Common
      */
     public static function num2percent(int $per, int $cent, bool $with_num): string
     {
+        if (!$cent) {
+            return '-';
+        }
         if (!$per) {
             return '0';
         }
@@ -151,7 +155,7 @@ class Common
     {
         $tfd = fopen('php://temp/maxmemory:' . (10 * 1024 * 1024), 'r+');
         foreach ($data as &$row) {
-            if (!fputcsv($tfd, is_array($row) ? $row : [ $row ], ',', '"', "\\", "\n\r")) {
+            if (!fputcsv($tfd, is_array($row) ? $row : [$row], ',', '"', "\\", "\n\r")) {
                 throw new RuntimeException('fputcsv failed');
             }
         }
@@ -165,7 +169,7 @@ class Common
     /**
      * Returns a random string of the specified length
      *
-     * @param int String length
+     * @param int $len String length
      *
      * @return string
      */

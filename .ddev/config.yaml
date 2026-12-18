@@ -1,7 +1,7 @@
-name: dmarc-srg
+name: dmarc.itech4web
 type: php
 docroot: public
-php_version: "8.2"
+php_version: "8.4"
 webserver_type: nginx-fpm
 xdebug_enabled: false
 additional_hostnames: []
@@ -12,7 +12,6 @@ database:
 use_dns_when_possible: true
 composer_version: "2"
 web_environment: []
-webimage_extra_packages: [php8.2-imap]
 
 # Key features of DDEV's config.yaml:
 

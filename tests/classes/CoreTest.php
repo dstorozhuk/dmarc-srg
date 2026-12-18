@@ -280,11 +280,16 @@ class CoreTest extends \PHPUnit\Framework\TestCase
         $sess->expects($this->never())->method('getData');
         $sess->expects($this->never())->method('setData');
 
+        $db = $this->getMockBuilder(DatabaseController::class)
+                   ->disableOriginalConstructor()
+                   ->getMock();
+
         $core = new Core([
-            'session' => $sess
+            'session' => $sess,
+            'database' => $db
         ]);
 
-        $core->setCurrentUser(new DbUser([ 'id' => 1, 'name' => 'User' ]));
+        $core->setCurrentUser(new DbUser([ 'id' => 1, 'name' => 'User' ], $db));
     }
 
     public function testSendHtml(): void
@@ -431,6 +436,24 @@ class CoreTest extends \PHPUnit\Framework\TestCase
         $config = new Config('tests/conf_test_file.php');
         $this->assertNull($core->config('some_unknown_parameter'));
         $this->assertIsString($core->config('some_unknown_parameter', ''));
+    }
+
+    public function testCheckAccessFrequency(): void
+    {
+        $resourceName = "testresource";
+        $lockFilePath = sys_get_temp_dir() . DIRECTORY_SEPARATOR . "dmarcsrg-{$resourceName}.lock";
+
+        if (file_exists($lockFilePath)) {
+            unlink($lockFilePath);
+        }
+
+        $core = new Core([]);
+        $this->assertTrue($core->checkAccessFrequency($resourceName, 100));
+        $this->assertFalse($core->checkAccessFrequency($resourceName, 100));
+        $this->assertFalse($core->checkAccessFrequency($resourceName, 100));
+        $this->assertTrue($core->checkAccessFrequency($resourceName, 0));
+
+        unlink($lockFilePath);
     }
 
     private function getAuthEnabledMock()

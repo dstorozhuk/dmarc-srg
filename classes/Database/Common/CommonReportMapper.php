@@ -2,7 +2,7 @@
 
 /**
  * dmarc-srg - A php parser, viewer and summary report generator for incoming DMARC reports.
- * Copyright (C) 2022-2025 Aleksey Andreev (liuch)
+ * Copyright (C) 2022-2026 Aleksey Andreev (liuch)
  *
  * Available at:
  * https://github.com/liuch/dmarc-srg
@@ -34,6 +34,7 @@ namespace Liuch\DmarcSrg\Database\Common;
 use Liuch\DmarcSrg\Core;
 use Liuch\DmarcSrg\Common;
 use Liuch\DmarcSrg\DateTime;
+use Liuch\DmarcSrg\Users\User;
 use Liuch\DmarcSrg\Report\ReportData;
 use Liuch\DmarcSrg\Settings\SettingsList;
 use Liuch\DmarcSrg\Database\ReportMapperInterface;
@@ -99,7 +100,7 @@ class CommonReportMapper implements ReportMapperInterface
             $data->loaded_time  = new DateTime($res[2]);
             $data->email        = $res[3];
             $data->extra_contact_info = $res[4];
-            $data->error_string = json_decode($res[5] ?? '', true);
+            $data->error_string = $this->jsonDecode($res[5] ?? '');
             $data->policy       = [
                 'adkim' => $res[6],
                 'aspf'  => $res[7],
@@ -121,12 +122,12 @@ class CommonReportMapper implements ReportMapperInterface
             $data->records = [];
             while ($res = $st->fetch(\PDO::FETCH_NUM)) {
                 $data->records[] = [
-                    'ip'            => $res[1],
+                    'ip'            => inet_ntop($res[1]),
                     'count'         => intval($res[2]),
                     'disposition'   => Common::$disposition[$res[3]],
-                    'reason'        => json_decode($res[4] ?? '', true),
-                    'dkim_auth'     => json_decode($res[5] ?? '', true),
-                    'spf_auth'      => json_decode($res[6] ?? '', true),
+                    'reason'        => $this->jsonDecode($res[4] ?? ''),
+                    'dkim_auth'     => $this->jsonDecode($res[5] ?? ''),
+                    'spf_auth'      => $this->jsonDecode($res[6] ?? ''),
                     'dkim_align'    => Common::$align_res[$res[7]],
                     'spf_align'     => Common::$align_res[$res[8]],
                     'envelope_to'   => $res[9],
@@ -159,14 +160,17 @@ class CommonReportMapper implements ReportMapperInterface
                 if (!$domain_data['active']) {
                     throw new SoftException('Failed to add an incoming report: the domain is inactive');
                 }
-                $user_id = Core::instance()->getCurrentUser()->id();
-                if ($user_id !== 0 && !$domain_mapper->isAssigned($domain_data, $user_id)) {
+                $user = Core::instance()->getCurrentUser();
+                if (!$user->hasPermission(User::PERM_REPORTS_IMPORT_ANY_OWNER) &&
+                    !$domain_mapper->isAssigned($domain_data, $user->id())
+                ) {
                     // The domain exists but is not assigned to the current user
                     $this->unknownDomain($domain_data);
                 }
             } catch (DatabaseNotFoundException $e) {
                 // The domain is not found. Let's try to add it automatically.
-                if (Core::instance()->getCurrentUser()->id() !== 0) {
+                $user = Core::instance()->getCurrentUser();
+                if (!$user->hasPermission(User::PERM_DOMAIN_REGISTER_FIRST)) {
                     $this->unknownDomain($domain_data);
                 }
                 $this->insertDomain($domain_data, $domain_mapper);
@@ -204,11 +208,11 @@ class CommonReportMapper implements ReportMapperInterface
                 'INSERT INTO ' . $this->connector->tablePrefix('rptrecords')
                 . ' (report_id, ip, rcount, disposition, reason, dkim_auth, spf_auth, dkim_align,'
                 . ' spf_align, envelope_to, envelope_from, header_from)'
-                . ' VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+                . ' VALUES (?, UNHEX(?), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
             );
             foreach ($data->records as &$rec_data) {
                 $st->bindValue(1, $new_id, \PDO::PARAM_INT);
-                $st->bindValue(2, $rec_data['ip'], \PDO::PARAM_STR);
+                $st->bindValue(2, bin2hex(inet_pton($rec_data['ip'])), \PDO::PARAM_STR);
                 $st->bindValue(3, $rec_data['count'], \PDO::PARAM_INT);
                 $st->bindValue(4, array_search($rec_data['disposition'], Common::$disposition), \PDO::PARAM_INT);
                 self::sqlBindJson($st, 5, $rec_data['reason']);
@@ -645,7 +649,7 @@ class CommonReportMapper implements ReportMapperInterface
      *
      * @param \PDOStatement $st   DB statement object
      * @param int           $idx  Bind position
-     * @param array         $data JSON data or null
+     * @param array|null    $data JSON data or null
      *
      * @return void
      */
@@ -894,5 +898,29 @@ class CommonReportMapper implements ReportMapperInterface
         foreach ($f_data[$filter_idx]['bindings'] as &$bv) {
             $st->bindValue(++$bind_pos, $bv[0], $bv[1]);
         }
+    }
+
+    /**
+     * Decodes a JSON string and returns null on error
+     *
+     * @param string $json JSON string to decode
+     *
+     * @return mixed Decoded value or null on failure
+     */
+    private function jsonDecode(string $json)
+    {
+        // empty string is not valid JSON, return null
+        if ($json == "") {
+            return null;
+        }
+
+        $res = json_decode($json, true);
+        if (json_last_error() !== JSON_ERROR_NONE) {
+            if (Core::instance()->config('debug', 0)) {
+                Core::instance()->logger()->warning('Failed to decode JSON data: ' . json_last_error_msg());
+            }
+            return null;
+        }
+        return $res;
     }
 }

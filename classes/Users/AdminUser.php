@@ -2,7 +2,7 @@
 
 /**
  * dmarc-srg - A php parser, viewer and summary report generator for incoming DMARC reports.
- * Copyright (C) 2023 Aleksey Andreev (liuch)
+ * Copyright (C) 2023-2026 Aleksey Andreev (liuch)
  *
  * Available at:
  * https://github.com/liuch/dmarc-srg
@@ -51,6 +51,7 @@ class AdminUser extends User
     public function __construct($core = null)
     {
         $this->core = $core ?? Core::instance();
+        $this->permissions = static::PERM_ALL;
     }
 
     /**
@@ -96,7 +97,7 @@ class AdminUser extends User
     /**
      * Returns the admin's data as an array
      *
-     * @return arrray
+     * @return array
      */
     public function toArray(): array
     {

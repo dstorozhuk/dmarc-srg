@@ -2,7 +2,7 @@
 
 /**
  * dmarc-srg - A php parser, viewer and summary report generator for incoming DMARC reports.
- * Copyright (C) 2020-2025 Aleksey Andreev (liuch)
+ * Copyright (C) 2020-2026 Aleksey Andreev (liuch)
  *
  * Available at:
  * https://github.com/liuch/dmarc-srg
@@ -37,6 +37,7 @@ use Liuch\DmarcSrg\Users\UserList;
 use Liuch\DmarcSrg\Users\AdminUser;
 use Liuch\DmarcSrg\Exception\SoftException;
 use Liuch\DmarcSrg\Exception\LogicException;
+use Liuch\DmarcSrg\Exception\RuntimeException;
 use Liuch\DmarcSrg\Exception\ForbiddenException;
 
 /**
@@ -95,16 +96,20 @@ class Core
     /**
      * Returns an instance of the current user
      *
-     * @return User
+     * @return User|null
      */
     public function getCurrentUser()
     {
-        $session = $this->session();
+        if ($this->user?->level() === User::LEVEL_SERVICE) {
+            return $this->user;
+        }
+
         if (!$this->auth()->isEnabled()) {
             return $this->user = new AdminUser($this);
         }
 
         if (!$this->user) {
+            $session = $this->session();
             $data = $session->getData();
             if (isset($data['user']) && gettype($data['user']) == 'array') {
                 if ($data['user']['name'] === 'admin') {
@@ -160,10 +165,10 @@ class Core
         if (gettype($user) == 'string') {
             $user = UserList::getUserByName($user, $this);
         } elseif (!is_null($user) && !($user instanceof User)) {
-            throw LogicException('Wrong user object was passed');
+            throw new LogicException('Wrong user object was passed');
         }
         $this->user = $user;
-        if (self::isWEB()) {
+        if (self::isWEB() && $user?->level() !== User::LEVEL_SERVICE) {
             $session = $this->session();
             $session->destroy();
             if ($user) {
@@ -278,29 +283,40 @@ class Core
      */
     public function checkDependencies(string $deps): void
     {
-        $adeps = explode(',', $deps);
-        $no_deps = [];
-        foreach ($adeps as $ext) {
-            $no_dep = null;
-            switch ($ext) {
-                case 'flyfs':
-                    if (!class_exists('League\Flysystem\Filesystem')) {
-                        $no_dep = 'Flysystem';
-                    }
-                    break;
-                default:
-                    if (!extension_loaded($ext)) {
-                        $no_dep = 'ext-' . $ext;
-                    }
-                    break;
-            }
-            if ($no_dep) {
-                $no_deps[] = $no_dep;
+        $final_no_list = [];
+        $and_item_list = explode(',', $deps);
+        foreach ($and_item_list as $and_item) {
+            $no_list = [];
+            $or_item_list = explode('|', $and_item);
+            foreach ($or_item_list as $ext) {
                 $no_dep = null;
+                switch ($ext) {
+                    case 'flyfs':
+                        if (!class_exists('League\Flysystem\Filesystem')) {
+                            $no_dep = 'Flysystem';
+                        }
+                        break;
+                    case 'imap-engine':
+                        if (!class_exists('DirectoryTree\ImapEngine\Mailbox')) {
+                            $no_dep = 'ImapEngine';
+                        }
+                        break;
+                    default:
+                        if (!extension_loaded($ext)) {
+                            $no_dep = 'ext-' . $ext;
+                        }
+                        break;
+                }
+                if ($no_dep) {
+                    $no_list[] = $no_dep;
+                }
+            }
+            if (count($or_item_list) === count($no_list)) {
+                $final_no_list[] = implode(' or ', $no_list);
             }
         }
-        if (count($no_deps)) {
-            if (count($no_deps) === 1) {
+        if (count($final_no_list)) {
+            if (count($final_no_list) === 1) {
                 $s1 = 'y';
                 $s2 = 'is';
             } else {
@@ -310,7 +326,7 @@ class Core
             $msg = "Required dependenc$s1 $s2 missing";
             $usr = $this->getCurrentUser();
             if ($usr && $usr->level() === User::LEVEL_ADMIN) {
-                $msg .= ': ' . implode(', ', $no_deps) . '.';
+                $msg .= ': ' . implode(', ', $final_no_list) . '.';
             } else {
                 $msg .= '. Contact the administrator.';
             }
@@ -410,6 +426,57 @@ class Core
     public function config(string $name, $default = null)
     {
         return $this->getModule('config', false)->get($name, $default);
+    }
+
+    /**
+     * Checks whether the specified number of seconds has passed since the previous method call
+     * with the same resource name
+     *
+     * @param string $runId   Resource name to check. Must be safe for file name
+     * @param int    $seconds Duration in seconds
+     *
+     * @return bool
+     */
+    public function checkAccessFrequency(string $runId, int $seconds): bool
+    {
+        $result = false;
+        $lockFilePath = sys_get_temp_dir() . DIRECTORY_SEPARATOR . "dmarcsrg-{$runId}.lock";
+
+        $fd = null;
+        try {
+            $fd = fopen($lockFilePath, 'c');
+            if ($fd === false) {
+                throw new RuntimeException("Core: Сannot open or create lock file {$lockFilePath}");
+            }
+
+            if (flock($fd, LOCK_EX | LOCK_NB)) {
+                clearstatcache(true, $lockFilePath);
+
+                $fileStat = fstat($fd);
+                if ($fileStat === false) {
+                    throw new RuntimeException("Core: Cannot get lock file state {$lockFilePath}");
+                }
+
+                if ($fileStat['size'] === 0) {
+                    $result = true;
+                } elseif (time() - $fileStat['mtime'] >= $seconds) {
+                    $result = true;
+                }
+
+                fwrite($fd, '.');
+                fflush($fd);
+            }
+        } catch (RuntimeException $e) {
+            $this->errorHandler()->logger()->error($e->getMessage());
+        } catch (\ErrorException $e) {
+            $this->errorHandler()->logger()->error($e->getMessage());
+        } finally {
+            if ($fd) {
+                fclose($fd);
+            }
+        }
+
+        return $result;
     }
 
     /**

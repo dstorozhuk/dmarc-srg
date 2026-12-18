@@ -2,7 +2,7 @@
 
 /**
  * dmarc-srg - A php parser, viewer and summary report generator for incoming DMARC reports.
- * Copyright (C) 2023-2024 Aleksey Andreev (liuch)
+ * Copyright (C) 2023-2026 Aleksey Andreev (liuch)
  *
  * Available at:
  * https://github.com/liuch/dmarc-srg
@@ -79,6 +79,7 @@ class DbUser extends User
     public function __construct($data, $db = null)
     {
         $this->db = $db ?? Core::instance()->database();
+        $this->permissions = 0;
         switch (gettype($data)) {
             case 'string':
                 $this->data['name'] = strtolower(trim($data));

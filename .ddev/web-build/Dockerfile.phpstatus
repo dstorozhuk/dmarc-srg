@@ -1,0 +1,29 @@
+# Close the PHP-FPM status page /phpstatus to the outside (2026-12-17).
+# DDEV's web image serves it to everyone: /etc/nginx/monitoring.conf, which
+# every nginx-site.conf includes, has "allow 127.0.0.1; allow all;" in its
+# location ~ ^/phpstatus$, and apache-site.conf aliases /phpstatus with no
+# access rule at all. /phpstatus?full lists every PHP worker with the last
+# request URI including its query string, so tokens in URLs (password reset
+# links, OAuth codes) leak to anyone who asks.
+# nginx: "allow all;" becomes "deny all;" in that location, "allow 127.0.0.1;"
+# stays in front of it. apache: a conf-enabled snippet limits /phpstatus to
+# Require local. The image carries both web servers, so both edits are made
+# whatever webserver_type the project uses.
+# DDEV's healthcheck (/healthcheck.sh) runs curl 127.0.0.1/phpstatus inside the
+# container, which stays allowed, so the container still turns healthy.
+# The build fails if the nginx location does not end up with "deny all;".
+RUN f=/etc/nginx/monitoring.conf \
+ && sed -i '/location ~ \^\/phpstatus\$/,/}/ s/allow all;/deny all;/' "$f" \
+ && block=$(sed -n '/location ~ \^\/phpstatus\$/,/}/p' "$f") \
+ && echo "$block" | grep -q 'allow 127\.0\.0\.1;' \
+ && echo "$block" | grep -q 'deny all;' \
+ && ! echo "$block" | grep -q 'allow all;' \
+ || { echo "phpstatus: could not limit /phpstatus to 127.0.0.1 in $f" >&2; exit 1; }
+RUN if [ -d /etc/apache2/conf-enabled ]; then \
+      printf '%s\n' \
+        '# /phpstatus only for the DDEV healthcheck inside the container.' \
+        '<Location "/phpstatus">' \
+        '    Require local' \
+        '</Location>' \
+        > /etc/apache2/conf-enabled/zz-phpstatus-local.conf; \
+    fi

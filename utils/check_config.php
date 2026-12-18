@@ -2,7 +2,7 @@
 
 /**
  * dmarc-srg - A php parser, viewer and summary report generator for incoming DMARC reports.
- * Copyright (C) 2023-2025 Aleksey Andreev (liuch)
+ * Copyright (C) 2023-2026 Aleksey Andreev (liuch)
  *
  * Available at:
  * https://github.com/liuch/dmarc-srg
@@ -166,7 +166,7 @@ try {
     }
     if ($db_s) {
         $startChecking('Checking for integrity');
-        if ($db_s) {
+        if ($db_s['correct'] ?? false) {
             $endChecking();
         } else {
             $endChecking($db_s['message'], ($db_s['needs_upgrade'] ?? false) ? RESULT_WARNING : RESULT_ERROR);
@@ -182,24 +182,63 @@ try {
             $endChecking('No mailboxes found', RESULT_SUCCESS);
         } else {
             $endChecking("{$mb_lcnt} mailbox" . ($mb_lcnt > 1 ? 'ex' : '') . ' found', RESULT_SUCCESS);
-            $startChecking('Imap extension');
+            $startChecking('Imap library');
             try {
-                $core->checkDependencies('imap');
-                $endChecking();
+                $lib = $core->config('fetcher/mailboxes/library', 'auto');
+                $authm = [];
+                switch ($lib) {
+                    case 'imap-engine':
+                        try {
+                            $core->checkDependencies('imap-engine');
+                        } catch (SoftException $e) {
+                            throw new SoftException('ImapEngine is not installed');
+                        }
+                        $authm = [ 'plain', 'oauth' ];
+                        break;
+                    case 'php-extension':
+                        try {
+                            $core->checkDependencies('imap');
+                        } catch (SoftException $e) {
+                            throw new SoftException('PHP IMAP extension is not installed');
+                        }
+                        $authm = [ 'plain' ];
+                        break;
+                    case 'auto':
+                        try {
+                            $core->checkDependencies('imap-engine');
+                            $lib = 'imap-engine (auto)';
+                            $authm = [ 'plain', 'oauth' ];
+                        } catch (SoftException $e) {
+                            try {
+                                $core->checkDependencies('imap');
+                                $lib = 'php-extension (auto)';
+                                $authm = [ 'plain' ];
+                            } catch (SoftException $e) {
+                                throw new SoftException('Neither ImapEngine nor PHP IMAP extension is installed');
+                            }
+                        }
+                        break;
+                    default:
+                        throw new SoftException('Unknown library name: ' . $lib);
+                }
+                $endChecking('using ' . $lib, RESULT_SUCCESS);
                 echo "  * Checking mailboxes ({$mb_lcnt})", PHP_EOL;
-                for ($mb_num = 1; $mb_num <= $mb_lcnt; ++$mb_num) {
-                    $mb = $mb_list->mailbox($mb_num);
+                foreach ($mb_list as $mb) {
                     echo "    - {$mb->name()}", PHP_EOL;
                     $startChecking('Accessibility', 2);
-                    $res = $mb->check();
-                    if (!$res['error_code']) {
-                        $endChecking();
+                    if (in_array($mb->authMethod(), $authm)) {
+                        $res = $mb->check();
+                        if (!$res['error_code']) {
+                            $endChecking();
+                        } else {
+                            $endChecking($res['message'] ?? null);
+                        }
                     } else {
-                        $endChecking($res['message'] ?? null);
+                        $endChecking('Unsupported authentication method');
                     }
                 }
             } catch (SoftException $e) {
-                $endChecking('The extension is not loaded');
+                $endChecking($e->getMessage());
             }
         }
     } catch (RuntimeException $e) {

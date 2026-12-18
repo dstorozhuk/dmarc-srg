@@ -37,11 +37,15 @@ Ensure that all the files are in their own sub-folder.
 
 ### Requirements
 * MariaDB or MySQL
-* PHP 7.3 or higher
+* PHP 8.1 or higher
 * Installed `php-mbstring`, `php-mysql`, `php-xml`, `php-zip`, and `php-json`
 * A working webserver (not necessary)
-* To process incoming reports in your mailbox, you need the `php-imap` extension
+* A mailbox where no person/process marks DMARC messages read
+* To process incoming reports in your mailbox, you need to install the `ImapEngine` library. Use composer for that. Note that the PHP IMAP extension is deprecated, however, it is still possible to use it here. See comments in the conf.sample.php file for details.
 * To process incoming reports on the S3 filesystem, you need the `flysystem` package. Use composer for this.
+
+See [Setup](docs/setup-and-configuration.md) for setup / configuration instructions.
+
 
 ### Create the database
 Login as mysql root user to the MariaDB/MySQL server using the shell, run:
@@ -137,7 +141,7 @@ Content-Security-Policy: default-src 'none'; style-src 'self'; img-src 'self'; s
 
 ## Mailboxes
 An IMAP connection is sequentially established to each mailbox, and the following actions are performed:
-- Obtaining a list of unread messages.
+- Obtaining a list of messages marked as unread.
 - Checking the content of each message (number of attachments, attachment size, file extension).
 - Extracting a report file from the message and parsing it and adding the report data to the database.
 - If the report is successfully added to the database, the message is set as SEEN.

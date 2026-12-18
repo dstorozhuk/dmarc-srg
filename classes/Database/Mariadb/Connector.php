@@ -134,6 +134,7 @@ class Connector extends DatabaseConnector
                 $res['correct'] = true;
                 $res['message'] = 'Ok';
             } else {
+                $res['correct'] = false;
                 if ($exist_cnt == 0) {
                     $res['error_code'] = -1;
                     $res['message'] = 'The database schema is not initiated';
@@ -197,8 +198,8 @@ class Connector extends DatabaseConnector
                 $st->closeCursor();
             }
             $st = $this->dbh->prepare(
-                'INSERT INTO ' . $this->tablePrefix('system')
-                . ' (`key`, user_id, value) VALUES ("version", 0, ?)'
+                'INSERT INTO `' . $this->tablePrefix('system')
+                . '` (`key`, user_id, value) VALUES ("version", 0, ?)'
             );
             $st->bindValue(1, $version, \PDO::PARAM_STR);
             $st->execute();
